@@ -1,6 +1,22 @@
 {
-    "name": "anime-watchlist-manager",
-    "version": "1.0.0",
-    "description": "Anime Watchlist Manager - BNCC Mini Project 1 (HTML + Vanilla JS ES Modules)",
-    "private": true
+  "name": "anime-watchlist-api",
+  "version": "2.0.0",
+  "description": "Anime Watchlist Manager - BNCC Mini Project 2 (Express.js + MySQL + Prisma ORM)",
+  "main": "server.js",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "db:seed": "node prisma/seed.js"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.19.3",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0"
+  },
+  "devDependencies": {
+    "prisma": "^6.19.3"
+  }
 }
