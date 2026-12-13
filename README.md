@@ -1,64 +1,102 @@
-# Anime Watchlist Manager
-Anime Watchlist Manager adalah aplikasi web sederhana yang dibuat menggunakan HTML, CSS, dan Vanilla JavaScript. Aplikasi ini bertujuan untuk membantu pengguna mengelola daftar anime yang ingin ditonton, sedang ditonton, sudah selesai ditonton, atau tidak dilanjutkan.
+# Anime Watchlist Manager - Mini Project 2 (Back End)
 
-## Fitur Aplikasi
-- Menambahkan anime baru ke dalam daftar tontonan.
-- Mengedit informasi anime yang sudah ditambahkan.
-- Menghapus anime dari daftar tontonan.
-- Menampilkan daftar anime secara dinamis menggunakan DOM Manipulation.
-- Melakukan validasi data sebelum menyimpan anime.
-- Mensimulasikan proses penyimpanan data secara asynchronous menggunakan Promise dan Async/Await.
-- Mengelola data anime menggunakan array of objects.
+Pengembangan Mini Project 1 menjadi aplikasi **Client-Server**: REST API dengan **Express.js**, basis data **MySQL**, dan **Prisma ORM**. Frontend Week 1 membaca dan menyimpan data secara persisten lewat `fetch()` dan `async/await`.
 
-## Teknologi yang Digunakan
-- HTML5
-- CSS3
-- JavaScript (Vanilla JavaScript)
-- JavaScript ES Modules
-- DOM Manipulation
-- Promise dan Async/Await
+## Teknologi
+Node.js (ES Modules), Express.js, MySQL, Prisma ORM, cors, dotenv, HTML/CSS/Vanilla JS.
 
-## Struktur Folder
-```text
-TPM_BE_MiniProject1_Andre_B30/
-│
-├── index.html
-├── css/
-│   └── style.css
-│
-├── src/
-│   ├── app.js
-│   ├── data/
-│   │   └── state.js
-│   ├── ui/
-│   │   └── render.js
-│   └── utils/
-│       ├── helpers.js
-│       └── asyncSim.js
-│
-├── .gitignore
-├── package.json
-└── README.md
+## Desain Database (relasi 1-to-Many)
+
+```
+Genre (1) ────< (N) Anime
 ```
 
-## Cara Menjalankan Aplikasi
-1. Unduh atau clone repository ini.
-2. Buka folder proyek menggunakan Visual Studio Code.
-3. Pastikan ekstensi Live Server sudah terpasang.
-4. Buka file `index.html`.
-5. Klik kanan pada file tersebut.
-6. Pilih **Open with Live Server**.
-7. Aplikasi akan terbuka melalui browser.
+| Model | Kolom |
+|-------|-------|
+| `Genre` | `id`, `name` (unik), `createdAt`, `updatedAt` |
+| `Anime` | `id`, `title`, `episodes`, `status` (enum), `genreId` (FK), `createdAt`, `updatedAt` |
 
-## Cara Menggunakan Aplikasi
-1. Masukkan judul anime pada kolom yang tersedia.
-2. Pilih genre anime.
-3. Masukkan jumlah episode.
-4. Pilih status tontonan anime.
-5. Klik tombol **Tambah Anime** untuk menambahkan anime ke daftar.
-6. Klik tombol **Edit** untuk mengubah informasi anime.
-7. Klik tombol **Delete** untuk menghapus anime dari daftar.
+- `status`: `Plan to Watch`, `Watching`, `Completed`, `Dropped`.
+- Menghapus genre yang masih memiliki anime ditolak (`onDelete: Restrict`, respons 409).
 
-## Pengelolaan Data
-Aplikasi ini menggunakan array of objects untuk menyimpan dan mengelola data anime. Data dikelola sementara di dalam memori aplikasi. Oleh karena itu, data akan kembali kosong ketika halaman browser di-refresh.
+## Struktur Folder
 
+```
+TPM_BE_MiniProject2_AndreKurnia_B30/
+├── prisma/            schema.prisma, migrations/, seed.js
+├── src/
+│   ├── config/        app.config.js
+│   ├── controllers/   genreController.js, animeController.js
+│   ├── routes/        index.js, genreRoutes.js, animeRoutes.js
+│   ├── middlewares/   errorHandler.js, validator.js
+│   └── utils/         prismaClient.js, response.js
+├── frontend/          UI Week 1 yang terhubung ke API
+├── app.js             konfigurasi Express (CORS, JSON, router, error handler)
+├── server.js          menjalankan server
+├── postman_collection.json
+├── .env.example
+└── package.json
+```
+
+## Cara Menjalankan
+
+1. Prasyarat: Node.js 18+ dan MySQL (XAMPP) berjalan.
+2. `npm install`
+3. Salin `.env.example` menjadi `.env`, sesuaikan `DATABASE_URL`.
+4. `npx prisma migrate dev` (membuat database dan tabel).
+5. `npm run db:seed` (5 genre dan 25 anime).
+6. `npm run dev` (API di `http://localhost:3000/api`).
+7. Buka `frontend/index.html` dengan Live Server (port 5500). Alamat API diatur di `frontend/src/api/animeApi.js`.
+
+## Endpoint REST API
+
+Format respons: `{ "success": true|false, "message": "...", "data": ... }`.
+
+### Animes - `/api/animes`
+
+| Method | Path | Keterangan | Status sukses |
+|--------|------|------------|---------------|
+| GET | `/api/animes` | Semua anime + relasi genre (filter: `?genreId=`, `?status=`, `?search=`) | 200 |
+| GET | `/api/animes/:id` | Detail anime | 200 |
+| POST | `/api/animes` | Tambah anime | 201 |
+| PUT | `/api/animes/:id` | Ubah seluruh field | 200 |
+| PATCH | `/api/animes/:id` | Ubah sebagian field | 200 |
+| DELETE | `/api/animes/:id` | Hapus anime | 204 |
+
+Contoh body POST/PUT:
+```json
+{ "title": "One Piece", "episodes": 1100, "status": "Watching", "genreId": 2 }
+```
+
+### Genres - `/api/genres`
+
+| Method | Path | Keterangan | Status sukses |
+|--------|------|------------|---------------|
+| GET | `/api/genres` | Semua genre + jumlah anime | 200 |
+| GET | `/api/genres/:id` | Detail genre + anime-nya | 200 |
+| POST | `/api/genres` | Tambah genre | 201 |
+| PUT / PATCH | `/api/genres/:id` | Ubah genre | 200 |
+| DELETE | `/api/genres/:id` | Hapus genre (ditolak jika masih punya anime) | 204 |
+
+### Kode status error
+
+| Kode | Penyebab |
+|------|----------|
+| 400 | Input tidak valid, ID bukan angka, JSON rusak, `genreId` tidak ada |
+| 404 | Data atau rute tidak ditemukan |
+| 409 | Data duplikat, atau genre masih dipakai anime |
+| 500 | Kesalahan server tak terduga |
+
+Semua error ditangani middleware global (`src/middlewares/errorHandler.js`), termasuk kode error Prisma `P2002`, `P2003`, dan `P2025`.
+
+## Pengujian API
+
+Import `postman_collection.json` ke Postman. Collection berisi skenario positif `[+]` dan negatif `[-]` beserta test otomatis untuk status code. Jalankan berurutan (folder Genres lalu Animes) pada database yang baru di-seed.
+
+## Perubahan dari Mini Project 1
+
+- Array sementara diganti pemanggilan REST API (`fetch` dan `async/await`).
+- Genre menjadi data di database; dropdown diisi dari API.
+- Indikator loading, pesan error, dan tombol **Coba Lagi** saat server tidak dapat dihubungi.
+- Perbaikan bug: submit ganda, keadaan edit tidak ter-reset setelah item dihapus, dan form ter-reset ketika penyimpanan gagal.
+- Tambahan: tombol **Batal Edit**.

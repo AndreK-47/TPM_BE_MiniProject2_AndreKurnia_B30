@@ -1,158 +1,174 @@
+import * as api from "./api/animeApi.js";
 import { validateAnimeData } from "./utils/helpers.js";
-
-import { simulateSave } from "./utils/asyncSim.js";
-
 import {
-    addAnime,
-    updateAnime,
-    deleteAnime,
-    getAnime
-} from "./data/state.js";
+    hideBanner,
+    renderAnimeList,
+    renderError,
+    renderGenreOptions,
+    renderLoading,
+    showBanner
+} from "./ui/render.js";
 
-import { renderAnimeList } from "./ui/render.js";
-
-
-// Mengambil elemen HTML
+// Elemen HTML
 const form = document.querySelector("#animeForm");
-
 const titleInput = document.querySelector("#title");
-
 const genreInput = document.querySelector("#genre");
-
 const episodesInput = document.querySelector("#episodes");
-
 const statusInput = document.querySelector("#status");
-
+const submitButton = document.querySelector("#submitButton");
+const cancelButton = document.querySelector("#cancelButton");
+const formTitle = document.querySelector("#formTitle");
 const animeListContainer = document.querySelector("#animeList");
 
-
-// Menyimpan ID anime yang sedang diedit
+// ID anime yang sedang diedit (null = mode tambah)
 let editingId = null;
 
+// Salinan daftar anime terakhir dari server, dipakai untuk mengisi form edit
+let currentAnimes = [];
 
-// EVENT SUBMIT FORM
-form.addEventListener("submit", async (event) => {
+function setBusy(isBusy) {
+    submitButton.disabled = isBusy;
+    cancelButton.disabled = isBusy;
+    submitButton.textContent = isBusy
+        ? "Menyimpan..."
+        : editingId !== null ? "Simpan Perubahan" : "Tambah Anime";
+}
 
-    event.preventDefault();
+function enterAddMode() {
+    editingId = null;
+    form.reset();
+    submitButton.textContent = "Tambah Anime";
+    cancelButton.hidden = true;
+    formTitle.textContent = "Add Your Anime";
+}
 
-    const title = titleInput.value.trim();
+function enterEditMode(anime) {
+    editingId = anime.id;
+    titleInput.value = anime.title;
+    genreInput.value = String(anime.genreId);
+    episodesInput.value = anime.episodes;
+    statusInput.value = anime.status;
+    submitButton.textContent = "Simpan Perubahan";
+    cancelButton.hidden = false;
+    formTitle.textContent = "Edit Anime";
+    form.scrollIntoView({ behavior: "smooth", block: "start" });
+    titleInput.focus();
+}
 
-    const genre = genreInput.value;
+// Gabungkan pesan utama dengan rincian error validasi dari server
+function errorMessages(error) {
+    return error.details?.length ? [error.message, ...error.details] : [error.message];
+}
 
-    const episodes = Number(episodesInput.value);
-
-    const status = statusInput.value;
-
-
-    // Validasi
-    const animeData = { title, genre, episodes, status };
-
-    if (!validateAnimeData(animeData)) {
-    alert("Mohon isi semua data dengan benar!");
-    return;
-    }
-
+async function loadAnimes() {
+    renderLoading();
 
     try {
-    await simulateSave(animeData);
-
-    if (editingId !== null) {
-        updateAnime(editingId, animeData);
-        editingId = null;
-    } else {
-        addAnime(animeData);
+        currentAnimes = await api.fetchAnimes();
+        renderAnimeList(currentAnimes);
+    } catch (error) {
+        currentAnimes = [];
+        renderError(error.message, loadAnimes);
     }
-
-    renderAnimeList();
-    form.reset();
-
-    form.querySelector("button[type='submit']").textContent = "Tambah Anime";
-
-    alert("Data anime berhasil disimpan!");
-
-} catch (error) {
-    alert(error.message);
 }
 
-    // Memperbarui tampilan
-    renderAnimeList();
-
-    // Mengosongkan form
-    form.reset();
-
+async function loadGenres() {
+    try {
+        renderGenreOptions(await api.fetchGenres());
+    } catch (error) {
+        showBanner("error", ["Gagal memuat daftar genre.", error.message]);
+    }
 }
-);
 
+// Submit form: tambah atau ubah anime
+form.addEventListener("submit", async (event) => {
+    event.preventDefault();
 
-// EVENT CLICK PADA DAFTAR ANIME
-animeListContainer.addEventListener("click", (event) => {
+    const animeData = {
+        title: titleInput.value.trim(),
+        genreId: Number(genreInput.value),
+        episodes: Number(episodesInput.value),
+        status: statusInput.value
+    };
 
-    const button = event.target;
-
-    const action = button.dataset.action;
-
-    // Memastikan yang diklik adalah tombol
-    if (!action) {
+    const problems = validateAnimeData(animeData);
+    if (problems.length > 0) {
+        showBanner("error", ["Mohon isi semua data dengan benar:", ...problems]);
         return;
     }
 
+    hideBanner();
+    setBusy(true);
 
-    // Mengambil ID dari card
-    const card = button.parentElement;
+    const wasEditing = editingId !== null;
 
-    const id = Number(card.dataset.id);
-
-
-    // Jika tombol Edit diklik
-    if (action === "edit") {
-
-        const anime = getAnime(id);
-
-        if (!anime) {
-            return;
+    try {
+        if (wasEditing) {
+            await api.updateAnime(editingId, animeData);
+        } else {
+            await api.createAnime(animeData);
         }
 
-        // Memasukkan data lama ke form
-        titleInput.value = anime.title;
-
-        genreInput.value = anime.genre;
-
-        episodesInput.value = anime.episodes;
-
-        statusInput.value = anime.status;
-
-
-        // Menyimpan ID yang sedang diedit
-        editingId = id;
-
-        // Mengubah tulisan tombol form
-        form.querySelector("button[type='submit']").textContent =
-            "Simpan Perubahan";
-
-    }
-
-
-    // Jika tombol Delete diklik
-    if (action === "delete") {
-
-        const confirmation = confirm(
-            "Apakah kamu yakin ingin menghapus anime ini?"
+        enterAddMode();
+        showBanner(
+            "success",
+            wasEditing ? "Perubahan anime berhasil disimpan." : "Anime berhasil ditambahkan.",
+            { autoHide: true }
         );
+        await loadAnimes();
+    } catch (error) {
+        showBanner("error", errorMessages(error));
 
-        if (!confirmation) {
-            return;
+        // Anime yang sedang diedit sudah tidak ada di server
+        if (wasEditing && error.status === 404) {
+            enterAddMode();
+            await loadAnimes();
         }
-
-        deleteAnime(id);
-
-        renderAnimeList();
-
-        alert("Anime berhasil dihapus!");
-
+    } finally {
+        setBusy(false);
     }
-
 });
 
+cancelButton.addEventListener("click", () => {
+    enterAddMode();
+    hideBanner();
+});
 
-// Menampilkan daftar anime saat halaman dibuka
-renderAnimeList();
+// Tombol Edit / Delete pada kartu anime (event delegation)
+animeListContainer.addEventListener("click", async (event) => {
+    const button = event.target.closest("button[data-action]");
+    if (!button) return;
+
+    const card = button.closest(".anime-card");
+    const id = Number(card?.dataset.id);
+    const action = button.dataset.action;
+
+    if (action === "edit") {
+        const anime = currentAnimes.find((item) => item.id === id);
+        if (anime) enterEditMode(anime);
+        return;
+    }
+
+    if (action === "delete") {
+        if (!confirm("Apakah kamu yakin ingin menghapus anime ini?")) return;
+
+        button.disabled = true;
+
+        try {
+            await api.deleteAnime(id);
+
+            // Jika anime yang dihapus sedang diedit, keluar dari mode edit
+            if (editingId === id) enterAddMode();
+
+            showBanner("success", "Anime berhasil dihapus.", { autoHide: true });
+        } catch (error) {
+            showBanner("error", errorMessages(error));
+        }
+
+        await loadAnimes();
+    }
+});
+
+// Saat halaman dibuka
+await loadGenres();
+await loadAnimes();

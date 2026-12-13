@@ -1,11 +1,13 @@
-export function validateAnimeData({ title, genre, episodes, status }) {
-    if (!title || !genre || !status) {
-        return false;
-    }
+// Validasi sisi klien (server tetap melakukan validasi sendiri)
+export function validateAnimeData({ title, genreId, episodes, status }) {
+    const errors = [];
 
+    if (!title) errors.push("Judul anime wajib diisi.");
+    if (!genreId) errors.push("Genre wajib dipilih.");
+    if (!status) errors.push("Status tontonan wajib dipilih.");
     if (!Number.isInteger(episodes) || episodes <= 0) {
-        return false;
+        errors.push("Jumlah episode harus berupa bilangan bulat lebih dari 0.");
     }
 
-    return true;
+    return errors;
 }
